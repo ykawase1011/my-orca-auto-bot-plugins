@@ -12,7 +12,7 @@ export default {
     async function hook(phase, cwd) {
       try {
         const { stdout } = await execute(
-          "python3", [report, "hook", "opencode2", phase], { cwd, timeout: 58_000 },
+          "python3", [report, "hook", "opencode2", phase], { cwd, timeout: 63_000 },
         );
         return stdout.trim() ? JSON.parse(stdout) : undefined;
       } catch {

@@ -17,7 +17,7 @@
           {
             "type": "command",
             "command": "if [ -n \"$PLUGIN_ROOT\" ]; then python3 \"$PLUGIN_ROOT/report.py\" hook codex stop; else python3 \"$CLAUDE_PLUGIN_ROOT/report.py\" hook claude stop; fi",
-            "timeout": 60
+            "timeout": 65
           }
         ]
       }
