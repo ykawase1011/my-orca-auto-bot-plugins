@@ -77,6 +77,7 @@ def database(settings):
             CREATE TABLE IF NOT EXISTS cases (
                 id TEXT PRIMARY KEY, route TEXT NOT NULL, origin TEXT, thread TEXT
             );
+            CREATE UNIQUE INDEX IF NOT EXISTS case_thread ON cases(thread) WHERE thread IS NOT NULL;
             CREATE TABLE IF NOT EXISTS reports (
                 seq INTEGER PRIMARY KEY, case_id TEXT NOT NULL REFERENCES cases(id),
                 event TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL,
@@ -106,8 +107,9 @@ def record(db, case, event, kind, text, route, origin):
     if not KEY.fullmatch(case) or not KEY.fullmatch(event):
         raise ReportError("case and event require stable, non-sensitive identifiers")
     if route == "native":
-        if not origin or not re.fullmatch(f"{CHANNEL}:{STAMP}", origin):
+        if not origin or not re.fullmatch(f"{CHANNEL}:{{1,2}}{STAMP}", origin):
             raise ReportError("native needs the original Slack thread reference")
+        origin = origin.replace("::", ":")
     elif origin is not None:
         raise ReportError("origin is only used with native delivery")
     text = text.strip()
@@ -154,13 +156,29 @@ def orca(verb, target, *args, text=None):
 def message_ts(ref, channel, thread):
     if not isinstance(ref, str):
         return None
-    match = re.fullmatch(re.escape(channel) + rf":({STAMP})(?::({STAMP}))?", ref)
+    match = re.fullmatch(re.escape(channel) + rf":({STAMP})?(?::({STAMP}))?", ref)
     if match is None:
         return None
     root, message = match.groups()
     if thread:
         return message if root == thread and message != thread else None
-    return root if message in (None, root) else None
+    return (root or message) if root is None or message in (None, root) else None
+
+
+def bind_thread(db, settings, case, ref):
+    if not KEY.fullmatch(case):
+        raise ReportError("case requires a stable, non-sensitive identifier")
+    stamp = message_ts(ref, settings["channel"], None)
+    if stamp is None:
+        raise ReportError("use a parent message reference in the configured channel")
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("INSERT OR IGNORE INTO cases (id, route, thread) VALUES (?, 'private', ?)",
+                   (case, stamp))
+        row = db.execute("SELECT route, thread FROM cases WHERE id = ?", (case,)).fetchone()
+        if row is None or tuple(row) != ("private", stamp):
+            raise ReportError("case or thread is already bound")
+    return "bound"
 
 
 def delivery_marker(row):
@@ -310,6 +328,9 @@ def main():
     entry.add_argument("--origin", help="full thread ref for the native route")
     entry.add_argument("--text", required=True, help="Slack-safe text, or - to read stdin")
     commands.add_parser("status", help="inspect load and delivery state")
+    binding = commands.add_parser("bind-thread", help="bind a new case to an existing private thread")
+    binding.add_argument("--case", required=True)
+    binding.add_argument("--thread", required=True)
     commands.add_parser("flush", help="advance one queued event or reconcile one uncertain send")
     recovery = commands.add_parser("retry", help="requeue only after authoritative proof of non-delivery")
     recovery.add_argument("--case", required=True)
@@ -347,6 +368,8 @@ def main():
             output = {"status": record(db, args.case, args.event, args.kind, body, args.route, args.origin)}
         elif args.command == "retry":
             output = {"status": retry(db, settings, args.case, args.event)}
+        elif args.command == "bind-thread":
+            output = {"status": bind_thread(db, settings, args.case, args.thread)}
         else:
             output = {"status": deliver(db, settings)}
     if output is not None:

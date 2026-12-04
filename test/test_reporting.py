@@ -135,6 +135,19 @@ class ReportingTest(unittest.TestCase):
             with self.assertRaises(report.ReportError):
                 report.retry(db, self.settings, "case-1", "change")
 
+    def test_adopts_existing_orca_thread_without_a_root_post(self):
+        thread = f"{CHANNEL}:100.010"
+        with report.database(self.settings) as db:
+            self.assertEqual(report.bind_thread(db, self.settings, "case-1", f"{CHANNEL}::100.010"), "bound")
+            self.assertEqual(report.bind_thread(db, self.settings, "case-1", thread), "bound")
+            with self.assertRaises(report.ReportError):
+                report.bind_thread(db, self.settings, "case-2", thread)
+            self.stage(db, "change")
+        self.assertEqual(self.tick(), "accepted_unconfirmed")
+        self.assertEqual(self.tick(), "confirmed")
+        self.assertEqual([target for verb, target in self.slack.calls if verb == "post"], [thread])
+        self.assertEqual(report.message_ts(f"{CHANNEL}::100.010", CHANNEL, None), "100.010")
+
     def test_hook_health_is_distinct_from_no_change_and_requires_bot_context(self):
         cfg = self.directory / "settings.json"
         cfg.write_text(json.dumps({**self.settings, "enabled": True,

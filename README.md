@@ -63,6 +63,8 @@ opencode2 plugin add github:ykawase1011/my-orca-auto-bot-plugins
 
 ルートは案件作成時に固定されます。Bot が元スレッドの参照や Orca の配信先を確定できない場合は報告を保留します。すでに Orca が送った返信も `native` で扱い、同じ内容の `private` 登録を避けてください。
 
+設定済みの非公開チャンネルに既存の案件スレッドがある場合は、最初の `record` より前に `bind-thread --case … --thread …` で親メッセージの参照を登録できます。初回の報告もそのスレッドへの返信になります。
+
 ```sh
 python3 /path/to/slack-reporting/report.py record \
   --case example-case --event decision-001 --kind decision \
