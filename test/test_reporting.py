@@ -227,3 +227,32 @@ class ReportingTest(unittest.TestCase):
             probe.assert_called_once_with("bot", "connectors", timeout=5)
             probe.side_effect = report.OrcaError("not a Bot", "invalid_argument")
             self.assertFalse(report.in_bot())
+
+    def test_local_only_loads_and_preserves_native_record_when_enabled(self):
+        cfg = self.directory / "settings.json"
+        settings = {"enabled": True, "local_only": True, "app_author": APP,
+                    "state_dir": str(self.settings["state_dir"])}
+        cfg.write_text(json.dumps(settings))
+        cfg.chmod(0o600)
+        env = {**os.environ, "ORCA_SLACK_REPORT_CONFIG": str(cfg), "ORCA_AGENT_SESSION_ID": "fixture",
+               "ORCA_BOT_TOOLS_TOKEN": "fixture"}
+
+        def run(*args, check=True):
+            return subprocess.run([sys.executable, str(REPORT), *args], env=env,
+                                  text=True, capture_output=True, check=check)
+
+        self.assertIn("delivery held", run("hook", "codex", "start").stdout)
+        event = ("record", "--case", "case", "--event", "request", "--kind", "request", "--text", "A request")
+        self.assertIn("private reporting is held", run(*event, "--route", "private", check=False).stderr)
+        origin = CHANNEL + ":100.001"
+        self.assertEqual(json.loads(run(*event, "--route", "native", "--origin", origin).stdout)["status"],
+                         "native")
+        run("hook", "codex", "stop")
+        status = json.loads(run("status").stdout)
+        self.assertEqual(status["outbox"], [])
+        self.assertEqual({row["phase"]: row["outcome"] for row in status["hooks"]},
+                         {"start": "loaded", "stop": "no_change"})
+        cfg.write_text(json.dumps({**settings, "channel": CHANNEL}))
+        self.assertIn("all Slack destinations", run("status", check=False).stderr)
+        cfg.write_text(json.dumps({**settings, "local_only": False, "channel": CHANNEL}))
+        self.assertEqual(json.loads(run("thread", "--case", "case").stdout)["thread"], origin)

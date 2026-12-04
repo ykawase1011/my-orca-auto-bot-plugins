@@ -51,6 +51,8 @@ opencode2 plugin add github:ykawase1011/my-orca-auto-bot-plugins
 
 `channel` は新規案件の既定の報告先です。`additional_channels` は、既存スレッドを引き継げる所管の非公開チャンネルを追加する任意欄です。いずれも Bot の `orca slack find` が返す参照を使い、Slack 側で公開範囲を確認してください。`app_author` は Bot の `orca slack read … --json` で自分のアプリが投稿したメッセージの `messages[].author` を確認して指定します。プラグインは投稿前に対象チャンネルの設定と Orca の所属・読み書き権限を確認します。
 
+所管の非公開チャンネルがない Bot を先に導入する場合は、`"enabled": true` と `"local_only": true` を指定し、`channel` と `additional_channels` を省略します。`app_author` と `state_dir` は指定します。フックの読み込みと `native` のローカル記録が使えます。所管のチャンネルを確認できたら `local_only` を外して `channel` を指定すると、同じ状態ディレクトリの記録を引き継げます。
+
 `state_dir` は Bot ごとに分け、モードを `0700` にします。同じ Bot の通常ターン、定期実行、再開は同じ状態を参照します。SQLite には報告文とルーティング情報が残ります。状態は Bot とともに管理し、運用中に削除したり同じ Bot で複数の未共有コピーを使ったりすると重複防止の履歴が失われます。設定にトークンは書きません。Orca が実行環境に渡す Bot セッション情報と権限で動きます。
 
 ## 案件の扱い
