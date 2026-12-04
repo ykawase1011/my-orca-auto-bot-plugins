@@ -1,0 +1,6 @@
+{
+  "name": "my-orca-auto-bot-plugins",
+  "description": "Optional plugins for autonomous Orca Bots.",
+  "owner": { "name": "ykawase1011" },
+  "plugins": [{ "name": "slack-reporting", "source": "./slack-reporting" }]
+}

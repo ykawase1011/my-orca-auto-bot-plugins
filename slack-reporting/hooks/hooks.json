@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -n \"$PLUGIN_ROOT\" ]; then python3 \"$PLUGIN_ROOT/report.py\" hook codex start; else python3 \"$CLAUDE_PLUGIN_ROOT/report.py\" hook claude start; fi",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -n \"$PLUGIN_ROOT\" ]; then python3 \"$PLUGIN_ROOT/report.py\" hook codex stop; else python3 \"$CLAUDE_PLUGIN_ROOT/report.py\" hook claude stop; fi",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}
