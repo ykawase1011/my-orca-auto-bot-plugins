@@ -1,0 +1,11 @@
+{
+  "name": "my-orca-auto-bot-plugins",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./slack-reporting/opencode2/index.js" },
+  "files": ["slack-reporting/opencode2/index.js", "slack-reporting/report.py"],
+  "scripts": {
+    "test": "python3 -B -m unittest discover -s test -v && node --test test/opencode2.test.js"
+  }
+}
