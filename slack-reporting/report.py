@@ -48,8 +48,15 @@ def config():
         data = json.load(source)
     if not isinstance(data, dict) or data.get("enabled") is not True:
         return None
-    if not isinstance(data.get("channel"), str) or not re.fullmatch(CHANNEL, data["channel"]):
+    local_only = data.get("local_only", False)
+    if not isinstance(local_only, bool):
+        raise ReportError("local_only must be a boolean")
+    if local_only and (data.get("channel") is not None or data.get("additional_channels")):
+        raise ReportError("local_only requires all Slack destinations to be unset")
+    if not local_only and (not isinstance(data.get("channel"), str) or
+                           not re.fullmatch(CHANNEL, data["channel"])):
         raise ReportError("channel must be a full Slack channel reference")
+    data.setdefault("channel", None)
     additional = data.get("additional_channels", [])
     if not isinstance(additional, list) or any(
         not isinstance(channel, str) or not re.fullmatch(CHANNEL, channel) for channel in additional
@@ -112,6 +119,9 @@ def database(settings):
             actual = db.execute("SELECT channel, author FROM identity").fetchone()
             if actual is None:
                 db.execute("INSERT INTO identity VALUES (?, ?)", expected)
+            elif actual["channel"] is None and actual["author"] == expected[1]:
+                if expected[0] is not None:
+                    db.execute("UPDATE identity SET channel = ?", (expected[0],))
             elif tuple(actual) != expected:
                 raise ReportError("state_dir is already bound to a different channel or app")
             columns = db.execute("PRAGMA table_info(cases)").fetchall()
@@ -214,7 +224,9 @@ def bind_thread(db, settings, case, ref):
 
 
 def allowed_channel(settings, channel):
-    return channel == settings["channel"] or channel in settings.get("additional_channels", [])
+    return channel is not None and (
+        channel == settings["channel"] or channel in settings.get("additional_channels", [])
+    )
 
 
 def case_thread(db, settings, case):
@@ -297,6 +309,8 @@ def deliver(db, settings, send=orca):
         """).fetchone()
         if row is None:
             return "no_change"
+        if settings.get("local_only"):
+            return "delivery_held"
         with db:
             db.execute("UPDATE reports SET attempted = ? WHERE seq = ?", (time.time_ns(), row["seq"]))
         channel = row["channel"] or settings["channel"]
@@ -333,7 +347,14 @@ def deliver(db, settings, send=orca):
         return "confirmed"
 
 
-def instructions():
+def instructions(settings):
+    if settings.get("local_only"):
+        return (
+            "Orca Bot Slack reporting is loaded with delivery held. No Slack channel is configured. "
+            "Do not create or queue Slack reports. Use the normal Orca reply path for an incoming "
+            "Slack request. If a native routing record is needed, use the original thread ref and "
+            f"see python3 {shlex.quote(str(ROOT / 'report.py'))} record --help."
+        )
     return (
         f"Orca Bot Slack reporting is loaded. For a new request, handoff, decision or result "
         f"that materially changes this case and is appropriate for the configured private channel, "
@@ -364,10 +385,10 @@ def hook(db, settings, provider, phase):
         db.execute("INSERT OR REPLACE INTO hooks VALUES (?,?,?,?)",
                    (provider, phase, int(time.time()), outcome))
     if phase == "context":
-        return instructions()
+        return instructions(settings)
     if phase == "start":
         return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
-                                       "additionalContext": instructions()}}
+                                       "additionalContext": instructions(settings)}}
 
 
 def main():
@@ -422,6 +443,8 @@ def main():
         elif args.command == "hook":
             output = hook(db, settings, args.provider, args.phase)
         elif args.command == "record":
+            if settings.get("local_only") and args.route == "private":
+                raise ReportError("private reporting is held until a Slack destination is configured")
             body = sys.stdin.read(7201) if args.text == "-" else args.text
             output = {"status": record(db, args.case, args.event, args.kind, body, args.route, args.origin)}
         elif args.command == "retry":

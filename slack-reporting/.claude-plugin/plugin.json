@@ -1,6 +1,6 @@
 {
   "name": "slack-reporting",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Record material Orca Bot work changes in Slack.",
   "author": { "name": "my-orca-auto-bot-plugins contributors" }
 }
